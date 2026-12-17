@@ -1,5 +1,5 @@
 name: Daikin Altherma 4 Modbus
-version: "1.0.2"
+version: "2.0.0"
 slug: daikin_altherma_modbus
 description: Daikin Altherma 4 R290 Modbus TCP, MQTT Discovery en interne dagstatistieken.
 url: https://github.com/ArduinoOpel/Daikin-Altherma-Modbus
@@ -9,7 +9,6 @@ arch:
 startup: services
 boot: auto
 init: false
-homeassistant_api: true
 services:
   - mqtt:want
 options:
@@ -19,9 +18,6 @@ options:
   scan_interval: 30
   timeout: 5
   enable_writes: false
-  herstel_entiteitsnamen: false
-  oude_daikin_entiteiten_archiveren: false
-  oude_yaml_registraties_vrijmaken: false
   entity_prefix: daikin_altherma_4
   node_id: daikin_altherma_4
   mqtt:
@@ -41,9 +37,6 @@ schema:
   scan_interval: 'int(10,3600)'
   timeout: 'int(1,30)'
   enable_writes: bool
-  herstel_entiteitsnamen: bool
-  oude_daikin_entiteiten_archiveren: bool
-  oude_yaml_registraties_vrijmaken: bool
   entity_prefix: str
   node_id: str
   mqtt:
