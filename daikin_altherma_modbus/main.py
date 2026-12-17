@@ -32,6 +32,7 @@ def read_config():
     cfg.setdefault("enable_writes",False)
     cfg.setdefault("herstel_entiteitsnamen",False)
     cfg.setdefault("oude_daikin_entiteiten_archiveren",False)
+    cfg.setdefault("oude_yaml_registraties_vrijmaken",False)
     cfg.setdefault("entity_prefix","daikin_altherma_4")
     cfg.setdefault("node_id","daikin_altherma_4")
     if not str(cfg.get("host","")).strip(): raise ValueError("Vul het IP-adres van de Daikin in bij Configuratie")
@@ -165,7 +166,7 @@ class Bridge:
              "state_topic":self.topic+"/state/"+key,
              "availability":[{"topic":self.topic+"/bridge"},{"topic":self.topic+"/available/"+key}],
              "availability_mode":"all","device":{"identifiers":[f"daikin_modbus_{self.node}"],"name":"Daikin Altherma 4 R290 All Electric",
-             "manufacturer":"Daikin","model":"Altherma 4 R290 All Electric","sw_version":"1.0.1"}}
+             "manufacturer":"Daikin","model":"Altherma 4 R290 All Electric","sw_version":"1.0.2"}}
         if typ in CONTROLS:
             obj["command_topic"]=self.topic+"/set/"+key
             obj["optimistic"]=False
@@ -232,7 +233,7 @@ def main():
     modbus=Modbus(cfg)
     last_data={};last_ok=0.0;last_stamp=None;errors=0;last_write="Nog geen schrijfopdracht";online=False
     derived={};next_poll=0.0;repair_started=False
-    LOG.info("Daikin Modbus add-on 1.0.1; schrijven %s","toegestaan" if cfg["enable_writes"] else "uitgeschakeld")
+    LOG.info("Daikin Modbus add-on 1.0.2; schrijven %s","toegestaan" if cfg["enable_writes"] else "uitgeschakeld")
     try:
         while not STOP.is_set():
             now=time.monotonic()

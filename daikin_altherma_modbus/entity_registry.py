@@ -13,7 +13,7 @@ LEGACY_HELPERS = {
     "electric_total": "integration", "thermal_total": "integration",
     "electric_today": "utility_meter", "thermal_today": "utility_meter",
     "compressor_hours_today": "history_stats", "compressor_starts_today": "history_stats",
-    "defrost_today": "history_stats", "defrost_active": "template", "daily_cop": "template",
+    "defrost_today": "history_stats", "defrost_active": "template",
 }
 
 
@@ -27,18 +27,36 @@ def own(entry, item, cfg):
                 and entry.get("unique_id") == cfg["node_id"] + "_" + item["id"])
 
 
+def state_value(state):
+    return state.get("state") if isinstance(state, dict) else state
+
+
+def restored_state(state):
+    return (isinstance(state, dict) and state.get("state") == "unavailable"
+            and state.get("attributes", {}).get("restored") is True)
+
+
+def inactive_yaml(entry, item, state):
+    # Only the ten exact YAML helper IDs that this add-on replaces.
+    # A config entry may be a UI-created helper; leave it alone.
+    if not (entry and item.get("exact") and item["key"] in LEGACY_HELPERS
+            and entry.get("platform") == LEGACY_HELPERS[item["key"]]
+            and not entry.get("config_entry_id")):
+        return False
+    return state is None or restored_state(state) or (
+        bool(entry.get("disabled_by")) and state_value(state) in ("unavailable", "unknown"))
+
+
 def old_safe(entry, item, state, disabled_configs):
     if not entry:
         return False
     platform = entry.get("platform")
-    legacy = platform == "daikin_altherma_modbus" or (
-        item.get("exact") and platform == LEGACY_HELPERS.get(item["key"]))
-    if not legacy:
+    if platform != "daikin_altherma_modbus":
         return False
     # Never displace a live entity, even if its integration was reported disabled.
-    if state is not None and state not in ("unavailable", "unknown"):
+    if state is not None and state_value(state) not in ("unavailable", "unknown"):
         return False
-    return (state is None or bool(entry.get("disabled_by"))
+    return (state is None or restored_state(state) or bool(entry.get("disabled_by"))
             or entry.get("config_entry_id") in disabled_configs)
 
 
@@ -98,7 +116,7 @@ class Registry:
 
     def snapshot(self):
         rows = self.call("config/entity_registry/list")
-        states = {s["entity_id"]: s["state"] for s in self.call("get_states")}
+        states = {s["entity_id"]: s for s in self.call("get_states")}
         return {r["entity_id"]: r for r in rows}, states
 
     def details(self, entity_ids):
@@ -123,6 +141,10 @@ class Registry:
             return {r["entry_id"] for r in rows if r.get("disabled_by")}
         except APIError:
             return set()
+
+    def remove_registration(self, entity_id):
+        # Registry only: never call recorder.purge_entities or clear_statistics.
+        self.call("config/entity_registry/remove", entity_id=entity_id)
 
     def rename(self, old, new):
         self.call("config/entity_registry/update", entity_id=old, new_entity_id=new)
@@ -168,17 +190,48 @@ def repair_once(api, cfg, catalog, path, stop):
             continue
         archive = None
         if target in occupied:
-            if (not cfg.get("oude_daikin_entiteiten_archiveren")
-                    or not old_safe(existing, item, states.get(target), disabled_configs)):
-                LOG.warning("Entiteitsnaam geblokkeerd: %s (oude entiteit nog actief of niet van Daikin)", target)
-                blocked += 1
-                continue
-            archive = archive_id(target, occupied)
-            journal(path, action="archive_pending", source=target, destination=archive)
-            api.rename(target, archive)
-            journal(path, action="archived", source=target, destination=archive)
-            occupied.discard(target)
-            occupied.add(archive)
+            if item.get("exact") and item["key"] in LEGACY_HELPERS:
+                # Name migration of YAML helpers must not rename the Recorder ID.
+                # Remove only a confirmed orphaned registry entry; old history
+                # stays on the original ID. Recheck state immediately before removal.
+                if cfg.get("oude_yaml_registraties_vrijmaken") and inactive_yaml(existing, item, states.get(target)):
+                    fresh_rows, fresh_states = api.snapshot()
+                    fresh = api.details([target, source])
+                    current = fresh.get(target)
+                    if (not current or current.get("unique_id") != existing.get("unique_id")
+                            or not own(fresh.get(source), item, cfg)
+                            or fresh[source].get("disabled_by")
+                            or not inactive_yaml(current, item, fresh_states.get(target))):
+                        LOG.warning("YAML-registratie gewijzigd tijdens controle: %s", target)
+                        blocked += 1
+                        continue
+                    journal(path, action="yaml_registry_remove_pending", source=target,
+                            destination=source, registration=current)
+                    api.remove_registration(target)
+                    journal(path, action="yaml_registry_removed", source=target)
+                    LOG.info("Oude YAML-registratie vrijgemaakt; Recorder-historie behouden: %s", target)
+                    occupied.discard(target)
+                else:
+                    state = states.get(target)
+                    LOG.warning("YAML-entiteitsnaam geblokkeerd: %s (platform=%s, status=%s, restored=%s, config_entry=%s, vrijmaken=%s)",
+                                target, (existing or {}).get("platform", "geen"),
+                                state_value(state), restored_state(state),
+                                bool((existing or {}).get("config_entry_id")),
+                                bool(cfg.get("oude_yaml_registraties_vrijmaken")))
+                    blocked += 1
+                    continue
+            else:
+                if (not cfg.get("oude_daikin_entiteiten_archiveren")
+                        or not old_safe(existing, item, states.get(target), disabled_configs)):
+                    LOG.warning("Entiteitsnaam geblokkeerd: %s (oude entiteit nog actief of niet van Daikin)", target)
+                    blocked += 1
+                    continue
+                archive = archive_id(target, occupied)
+                journal(path, action="archive_pending", source=target, destination=archive)
+                api.rename(target, archive)
+                journal(path, action="archived", source=target, destination=archive)
+                occupied.discard(target)
+                occupied.add(archive)
         journal(path, action="rename_pending", source=source, destination=target)
         try:
             api.rename(source, target)

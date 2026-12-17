@@ -1,5 +1,5 @@
 name: Daikin Altherma 4 Modbus
-version: "1.0.1"
+version: "1.0.2"
 slug: daikin_altherma_modbus
 description: Daikin Altherma 4 R290 Modbus TCP, MQTT Discovery en interne dagstatistieken.
 url: https://github.com/ArduinoOpel/Daikin-Altherma-Modbus
@@ -21,6 +21,7 @@ options:
   enable_writes: false
   herstel_entiteitsnamen: false
   oude_daikin_entiteiten_archiveren: false
+  oude_yaml_registraties_vrijmaken: false
   entity_prefix: daikin_altherma_4
   node_id: daikin_altherma_4
   mqtt:
@@ -42,6 +43,7 @@ schema:
   enable_writes: bool
   herstel_entiteitsnamen: bool
   oude_daikin_entiteiten_archiveren: bool
+  oude_yaml_registraties_vrijmaken: bool
   entity_prefix: str
   node_id: str
   mqtt:
